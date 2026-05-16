@@ -1,0 +1,26 @@
+{
+  "name": "轻记账",
+  "short_name": "轻记账",
+  "description": "简洁、安全的本地记账应用",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F3F4F6",
+  "theme_color": "#4F46E5",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect fill='%234F46E5' width='192' height='192' rx='32'/%3E%3Ctext fill='white' font-size='100' font-weight='bold' text-anchor='middle' dominant-baseline='central' x='96' y='96'%3E%EF%BF%A5%3C/text%3E%3C/svg%3E",
+      "sizes": "192x192",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect fill='%234F46E5' width='512' height='512' rx='64'/%3E%3Ctext fill='white' font-size='280' font-weight='bold' text-anchor='middle' dominant-baseline='central' x='256' y='256'%3E%EF%BF%A5%3C/text%3E%3C/svg%3E",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ],
+  "categories": ["finance", "productivity"],
+  "lang": "zh-CN"
+}

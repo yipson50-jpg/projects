@@ -1,0 +1,2170 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#4F46E5">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="轻记账">
+  <meta name="description" content="简洁、安全的本地记账应用">
+  <link rel="manifest" href="/manifest.json">
+  <link rel="apple-touch-icon" href="" id="apple-touch-icon">
+  <link rel="icon" type="image/png" href="">
+  <title>轻记账</title>
+  <link rel="preconnect" href="https://cdn.jsdelivr.net">
+  <link href="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js" rel="preload" as="script">
+  <style>
+    :root {
+      --primary: #4F46E5;
+      --primary-light: #818CF8;
+      --primary-dark: #3730A3;
+      --income: #10B981;
+      --expense: #EF4444;
+      --bg: #F3F4F6;
+      --surface: #FFFFFF;
+      --text: #1F2937;
+      --text-secondary: #6B7280;
+      --text-muted: #9CA3AF;
+      --border: #E5E7EB;
+      --shadow: rgba(79, 70, 229, 0.1);
+      --shadow-lg: rgba(79, 70, 229, 0.15);
+      --radius: 16px;
+      --radius-sm: 12px;
+      --radius-xs: 8px;
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+    }
+    * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      height: 100%;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      overflow-x: hidden;
+    }
+    body { padding-bottom: calc(80px + var(--safe-bottom)); }
+    /* App Container */
+    #app { min-height: 100%; }
+    /* Views */
+    .view { display: none; padding: 16px; max-width: 480px; margin: 0 auto; }
+    .view.active { display: block; animation: fadeIn 0.3s ease; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+    /* Header */
+    .header {
+      position: sticky; top: 0; z-index: 100;
+      background: var(--bg);
+      padding: 12px 16px;
+      display: flex; align-items: center; justify-content: space-between;
+      backdrop-filter: blur(10px);
+    }
+    .header h1 { font-size: 20px; font-weight: 700; color: var(--primary); }
+    .header-btn {
+      width: 40px; height: 40px; border-radius: 50%;
+      background: var(--surface); border: none;
+      display: flex; align-items: center; justify-content: center;
+      cursor: pointer; transition: all 0.2s;
+      box-shadow: 0 2px 8px var(--shadow);
+    }
+    .header-btn:active { transform: scale(0.95); }
+    .header-btn svg { width: 20px; height: 20px; color: var(--text); }
+    /* Cards */
+    .card {
+      background: var(--surface);
+      border-radius: var(--radius);
+      padding: 20px;
+      margin-bottom: 16px;
+      box-shadow: 0 4px 12px var(--shadow);
+    }
+    .card-header {
+      display: flex; align-items: center; justify-content: space-between;
+      margin-bottom: 16px;
+    }
+    .card-title { font-size: 16px; font-weight: 600; color: var(--text); }
+    .card-badge {
+      font-size: 12px; padding: 4px 10px;
+      border-radius: 20px; font-weight: 500;
+    }
+    .badge-income { background: rgba(16, 185, 129, 0.1); color: var(--income); }
+    .badge-expense { background: rgba(239, 68, 68, 0.1); color: var(--expense); }
+    .badge-warning { background: rgba(245, 158, 11, 0.1); color: #F59E0B; }
+    .badge-danger { background: rgba(239, 68, 68, 0.1); color: var(--expense); }
+    /* Budget Progress */
+    .budget-section { margin-bottom: 8px; }
+    .budget-label {
+      display: flex; justify-content: space-between;
+      font-size: 13px; color: var(--text-secondary);
+      margin-bottom: 8px;
+    }
+    .budget-bar {
+      height: 8px; background: var(--border);
+      border-radius: 4px; overflow: hidden;
+    }
+    .budget-fill {
+      height: 100%; border-radius: 4px;
+      transition: width 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+    .budget-fill.safe { background: linear-gradient(90deg, var(--income), #34D399); }
+    .budget-fill.warning { background: linear-gradient(90deg, #F59E0B, #FBBF24); }
+    .budget-fill.danger { background: linear-gradient(90deg, var(--expense), #F87171); animation: pulse 1s infinite; }
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.7; } }
+    .over-budget {
+      background: rgba(239, 68, 68, 0.05);
+      border: 2px solid var(--expense);
+      animation: flashBorder 1s infinite;
+    }
+    @keyframes flashBorder { 0%, 100% { border-color: var(--expense); } 50% { border-color: rgba(239, 68, 68, 0.3); } }
+    /* Stats Grid */
+    .stats-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+    .stat-item {
+      background: var(--bg); padding: 16px;
+      border-radius: var(--radius-sm);
+    }
+    .stat-value { font-size: 24px; font-weight: 700; font-family: ui-monospace, monospace; }
+    .stat-value.income { color: var(--income); }
+    .stat-value.expense { color: var(--expense); }
+    .stat-label { font-size: 12px; color: var(--text-secondary); margin-top: 4px; }
+    /* Chart Container */
+    .chart-container { position: relative; height: 200px; margin: 16px 0; }
+    /* Record List */
+    .record-list { list-style: none; }
+    .record-item {
+      display: flex; align-items: center;
+      padding: 16px; background: var(--surface);
+      border-radius: var(--radius-sm); margin-bottom: 8px;
+      cursor: pointer; transition: all 0.2s;
+      box-shadow: 0 2px 8px var(--shadow);
+    }
+    .record-item:active { transform: scale(0.98); }
+    .record-icon {
+      width: 44px; height: 44px; border-radius: 12px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 20px; margin-right: 12px;
+      background: var(--bg);
+    }
+    .record-info { flex: 1; }
+    .record-category { font-size: 15px; font-weight: 500; }
+    .record-note { font-size: 12px; color: var(--text-secondary); margin-top: 2px; }
+    .record-amount { font-size: 16px; font-weight: 600; font-family: ui-monospace, monospace; }
+    .record-amount.income { color: var(--income); }
+    .record-amount.expense { color: var(--expense); }
+    .record-date { font-size: 11px; color: var(--text-muted); margin-top: 2px; }
+    .record-swipe {
+      position: absolute; right: 0; top: 0; bottom: 0;
+      display: flex; align-items: center;
+      background: var(--expense); color: white;
+      padding: 0 20px; border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+      transform: translateX(100%); transition: transform 0.3s;
+    }
+    .record-item.deleting { transform: translateX(-80px); }
+    .record-item.deleting .record-swipe { transform: translateX(0); }
+    /* Empty State */
+    .empty-state {
+      text-align: center; padding: 60px 20px;
+    }
+    .empty-icon { font-size: 64px; margin-bottom: 16px; }
+    .empty-title { font-size: 18px; font-weight: 600; margin-bottom: 8px; }
+    .empty-text { font-size: 14px; color: var(--text-secondary); }
+    /* Bottom Nav */
+    .bottom-nav {
+      position: fixed; bottom: 0; left: 0; right: 0;
+      background: var(--surface);
+      display: flex; justify-content: space-around;
+      padding: 8px 0;
+      padding-bottom: calc(8px + var(--safe-bottom));
+      box-shadow: 0 -4px 20px var(--shadow);
+      z-index: 1000;
+    }
+    .nav-item {
+      display: flex; flex-direction: column; align-items: center;
+      padding: 8px 16px; border: none; background: none;
+      cursor: pointer; transition: all 0.2s;
+    }
+    .nav-item svg { width: 24px; height: 24px; color: var(--text-muted); }
+    .nav-item span { font-size: 11px; margin-top: 4px; color: var(--text-muted); }
+    .nav-item.active svg { color: var(--primary); }
+    .nav-item.active span { color: var(--primary); font-weight: 600; }
+    /* FAB */
+    .fab {
+      position: fixed; right: 20px; bottom: calc(90px + var(--safe-bottom));
+      width: 56px; height: 56px;
+      background: linear-gradient(135deg, var(--primary), var(--primary-dark));
+      border-radius: 50%; border: none;
+      display: flex; align-items: center; justify-content: center;
+      box-shadow: 0 4px 20px var(--shadow-lg);
+      cursor: pointer; transition: all 0.3s;
+      z-index: 100;
+    }
+    .fab:hover { transform: scale(1.1); }
+    .fab:active { transform: scale(0.95); }
+    .fab svg { width: 28px; height: 28px; color: white; }
+    /* Modal */
+    .modal-overlay {
+      position: fixed; inset: 0;
+      background: rgba(0,0,0,0.5);
+      display: none; align-items: flex-end;
+      justify-content: center; z-index: 2000;
+      backdrop-filter: blur(4px);
+    }
+    .modal-overlay.active { display: flex; animation: fadeOverlay 0.3s ease; }
+    @keyframes fadeOverlay { from { opacity: 0; } to { opacity: 1; } }
+    .modal {
+      background: var(--surface);
+      width: 100%; max-width: 480px;
+      border-radius: var(--radius) var(--radius) 0 0;
+      padding: 24px;
+      padding-bottom: calc(24px + var(--safe-bottom));
+      animation: slideUp 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+      max-height: 90vh; overflow-y: auto;
+    }
+    @keyframes slideUp { from { transform: translateY(100%); } to { transform: translateY(0); } }
+    .modal-header {
+      display: flex; align-items: center; justify-content: space-between;
+      margin-bottom: 24px;
+    }
+    .modal-title { font-size: 18px; font-weight: 600; }
+    .modal-close {
+      width: 32px; height: 32px; border-radius: 50%;
+      background: var(--bg); border: none;
+      display: flex; align-items: center; justify-content: center;
+      cursor: pointer;
+    }
+    .modal-close svg { width: 20px; height: 20px; }
+    /* Form Elements */
+    .form-group { margin-bottom: 20px; }
+    .form-label {
+      display: block; font-size: 14px; font-weight: 500;
+      color: var(--text-secondary); margin-bottom: 8px;
+    }
+    .form-input {
+      width: 100%; padding: 14px 16px;
+      border: 2px solid var(--border);
+      border-radius: var(--radius-xs);
+      font-size: 16px; transition: all 0.2s;
+      background: var(--surface);
+    }
+    .form-input:focus {
+      outline: none; border-color: var(--primary);
+      box-shadow: 0 0 0 4px rgba(79, 70, 229, 0.1);
+    }
+    .form-input::placeholder { color: var(--text-muted); }
+    .form-row { display: flex; gap: 12px; }
+    .form-row .form-group { flex: 1; }
+    /* Type Selector */
+    .type-selector { display: flex; gap: 8px; margin-bottom: 20px; }
+    .type-btn {
+      flex: 1; padding: 12px;
+      border: 2px solid var(--border);
+      border-radius: var(--radius-xs);
+      background: var(--surface);
+      font-size: 15px; font-weight: 500;
+      cursor: pointer; transition: all 0.2s;
+    }
+    .type-btn.active { border-color: var(--primary); background: rgba(79, 70, 229, 0.05); }
+    .type-btn.active.income { border-color: var(--income); background: rgba(16, 185, 129, 0.05); color: var(--income); }
+    .type-btn.income { color: var(--income); }
+    .type-btn.active.expense { border-color: var(--expense); background: rgba(239, 68, 68, 0.05); color: var(--expense); }
+    .type-btn.expense { color: var(--expense); }
+    /* Category Grid */
+    .category-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+    .category-btn {
+      display: flex; flex-direction: column; align-items: center;
+      padding: 12px 8px; border: 2px solid var(--border);
+      border-radius: var(--radius-xs);
+      background: var(--surface); cursor: pointer;
+      transition: all 0.2s;
+    }
+    .category-btn.active { border-color: var(--primary); background: rgba(79, 70, 229, 0.05); }
+    .category-btn .icon { font-size: 24px; margin-bottom: 4px; }
+    .category-btn .name { font-size: 11px; color: var(--text-secondary); }
+    /* Primary Button */
+    .btn-primary {
+      width: 100%; padding: 16px;
+      background: linear-gradient(135deg, var(--primary), var(--primary-dark));
+      border: none; border-radius: var(--radius-xs);
+      color: white; font-size: 16px; font-weight: 600;
+      cursor: pointer; transition: all 0.2s;
+      box-shadow: 0 4px 15px var(--shadow-lg);
+    }
+    .btn-primary:active { transform: scale(0.98); }
+    .btn-primary:disabled { opacity: 0.6; cursor: not-allowed; }
+    /* Secondary Button */
+    .btn-secondary {
+      width: 100%; padding: 14px;
+      background: var(--bg);
+      border: 2px solid var(--border);
+      border-radius: var(--radius-xs);
+      color: var(--text); font-size: 15px; font-weight: 500;
+      cursor: pointer; transition: all 0.2s;
+    }
+    .btn-secondary:active { background: var(--border); }
+    /* Danger Button */
+    .btn-danger {
+      width: 100%; padding: 14px;
+      background: var(--expense);
+      border: none; border-radius: var(--radius-xs);
+      color: white; font-size: 15px; font-weight: 500;
+      cursor: pointer; transition: all 0.2s;
+    }
+    /* Button Group */
+    .btn-group { display: flex; gap: 12px; margin-top: 16px; }
+    .btn-group .btn-primary, .btn-group .btn-secondary { flex: 1; }
+    /* OCR Button */
+    .ocr-section { margin: 16px 0; }
+    .ocr-btn {
+      display: flex; align-items: center; justify-content: center; gap: 8px;
+      width: 100%; padding: 14px;
+      background: linear-gradient(135deg, #059669, #047857);
+      border: none; border-radius: var(--radius-xs);
+      color: white; font-size: 15px; font-weight: 500;
+      cursor: pointer; transition: all 0.2s;
+    }
+    .ocr-btn svg { width: 20px; height: 20px; }
+    .ocr-btn:active { transform: scale(0.98); }
+    /* Progress Bar */
+    .progress-container {
+      margin: 20px 0; text-align: center;
+    }
+    .progress-text { font-size: 14px; color: var(--text-secondary); margin-bottom: 12px; }
+    .progress-bar {
+      height: 8px; background: var(--border);
+      border-radius: 4px; overflow: hidden;
+    }
+    .progress-fill {
+      height: 100%; background: linear-gradient(90deg, var(--primary), var(--primary-light));
+      transition: width 0.3s;
+    }
+    /* OCR Preview */
+    .ocr-preview {
+      max-width: 100%; border-radius: var(--radius-xs);
+      margin: 16px 0;
+    }
+    /* Toast */
+    .toast {
+      position: fixed; top: 20px; left: 50%; transform: translateX(-50%);
+      background: var(--text); color: white;
+      padding: 12px 24px; border-radius: var(--radius-xs);
+      font-size: 14px; font-weight: 500;
+      z-index: 3000; opacity: 0;
+      transition: all 0.3s;
+      display: flex; align-items: center; gap: 8px;
+    }
+    .toast.show { opacity: 1; }
+    .toast.success { background: var(--income); }
+    .toast.error { background: var(--expense); }
+    /* Undo Toast */
+    .undo-toast {
+      position: fixed; bottom: calc(100px + var(--safe-bottom)); left: 50%; transform: translateX(-50%);
+      background: var(--text); color: white;
+      padding: 14px 20px; border-radius: var(--radius);
+      font-size: 14px;
+      z-index: 3000;
+      display: flex; align-items: center; gap: 16px;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.2);
+      animation: slideInUp 0.3s ease;
+    }
+    @keyframes slideInUp { from { transform: translate(-50%, 100%); } to { transform: translate(-50%, 0); } }
+    .undo-btn {
+      padding: 6px 14px; background: white; color: var(--text);
+      border: none; border-radius: 6px; font-size: 13px; font-weight: 600;
+      cursor: pointer;
+    }
+    /* Settings List */
+    .settings-list { list-style: none; }
+    .settings-item {
+      display: flex; align-items: center;
+      padding: 16px; background: var(--surface);
+      border-radius: var(--radius-sm); margin-bottom: 8px;
+      cursor: pointer; transition: all 0.2s;
+    }
+    .settings-item:active { background: var(--bg); }
+    .settings-item .icon { font-size: 20px; margin-right: 12px; }
+    .settings-item .text { flex: 1; font-size: 15px; }
+    .settings-item .arrow { color: var(--text-muted); }
+    /* Filter Bar */
+    .filter-bar {
+      display: flex; gap: 8px; overflow-x: auto;
+      padding: 8px 0; margin-bottom: 16px;
+      -webkit-overflow-scrolling: touch;
+    }
+    .filter-bar::-webkit-scrollbar { display: none; }
+    .filter-chip {
+      flex-shrink: 0; padding: 8px 16px;
+      background: var(--surface); border: 2px solid var(--border);
+      border-radius: 20px; font-size: 13px;
+      cursor: pointer; transition: all 0.2s;
+    }
+    .filter-chip.active { border-color: var(--primary); background: rgba(79, 70, 229, 0.05); color: var(--primary); }
+    /* Date Picker */
+    input[type="date"], input[type="time"] {
+      -webkit-appearance: none;
+      appearance: none;
+    }
+    input[type="date"]::-webkit-calendar-picker-indicator,
+    input[type="time"]::-webkit-calendar-picker-indicator {
+      padding: 4px; cursor: pointer;
+    }
+    /* Privacy Notice */
+    .privacy-notice {
+      text-align: center; padding: 24px 16px;
+      font-size: 13px; color: var(--text-muted);
+    }
+    .privacy-notice svg { width: 16px; height: 16px; vertical-align: middle; margin-right: 4px; }
+    /* Loading */
+    .loading { text-align: center; padding: 40px; color: var(--text-secondary); }
+    .spinner {
+      width: 40px; height: 40px;
+      border: 3px solid var(--border);
+      border-top-color: var(--primary);
+      border-radius: 50%;
+      animation: spin 1s linear infinite;
+      margin: 0 auto 16px;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    /* Onboarding */
+    .onboarding {
+      padding: 40px 20px;
+      text-align: center;
+    }
+    .onboarding-icon { font-size: 80px; margin-bottom: 24px; }
+    .onboarding-title { font-size: 24px; font-weight: 700; margin-bottom: 12px; }
+    .onboarding-text { font-size: 15px; color: var(--text-secondary); line-height: 1.6; margin-bottom: 32px; }
+    .onboarding-steps { text-align: left; margin: 32px 0; }
+    .onboarding-step {
+      display: flex; align-items: flex-start;
+      margin-bottom: 20px; padding: 16px;
+      background: var(--surface);
+      border-radius: var(--radius-sm);
+      box-shadow: 0 2px 8px var(--shadow);
+    }
+    .step-num {
+      width: 28px; height: 28px; border-radius: 50%;
+      background: var(--primary); color: white;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 14px; font-weight: 600;
+      margin-right: 12px; flex-shrink: 0;
+    }
+    .step-content h3 { font-size: 15px; margin-bottom: 4px; }
+    .step-content p { font-size: 13px; color: var(--text-secondary); }
+    /* Guide overlay */
+    .guide-overlay {
+      position: fixed; inset: 0;
+      background: rgba(0,0,0,0.8);
+      display: none; align-items: center; justify-content: center;
+      z-index: 5000;
+    }
+    .guide-overlay.show { display: flex; }
+    .guide-content {
+      background: var(--surface);
+      padding: 32px; border-radius: var(--radius);
+      text-align: center; max-width: 320px;
+    }
+    .guide-content h2 { font-size: 20px; margin-bottom: 12px; }
+    .guide-content p { font-size: 14px; color: var(--text-secondary); margin-bottom: 24px; }
+    /* Offline page */
+    .offline-page {
+      display: none;
+      position: fixed; inset: 0;
+      background: var(--bg);
+      z-index: 9999;
+      padding: 40px 20px;
+      text-align: center;
+    }
+    .offline-page.show { display: flex; flex-direction: column; align-items: center; justify-content: center; }
+    .offline-icon { font-size: 64px; margin-bottom: 20px; }
+    .offline-title { font-size: 20px; font-weight: 600; margin-bottom: 12px; }
+    .offline-text { font-size: 14px; color: var(--text-secondary); margin-bottom: 24px; }
+    /* Scan area */
+    .scan-area {
+      position: relative; margin: 16px 0;
+    }
+    .scan-canvas {
+      width: 100%; border-radius: var(--radius-xs);
+      cursor: crosshair;
+    }
+    .selection-box {
+      position: absolute; border: 2px dashed var(--primary);
+      background: rgba(79, 70, 229, 0.2);
+      pointer-events: none;
+    }
+    /* Confirm dialog */
+    .confirm-dialog {
+      text-align: center;
+    }
+    .confirm-icon { font-size: 48px; margin-bottom: 16px; }
+    .confirm-text { font-size: 15px; color: var(--text-secondary); margin-bottom: 24px; }
+    /* Chart tabs */
+    .chart-tabs {
+      display: flex; gap: 8px; margin-bottom: 16px;
+    }
+    .chart-tab {
+      flex: 1; padding: 10px;
+      border: 2px solid var(--border);
+      border-radius: var(--radius-xs);
+      background: var(--surface);
+      font-size: 13px; font-weight: 500;
+      cursor: pointer; transition: all 0.2s;
+    }
+    .chart-tab.active { border-color: var(--primary); background: rgba(79, 70, 229, 0.05); color: var(--primary); }
+    /* Responsive */
+    @media (min-width: 400px) {
+      .stats-grid { grid-template-columns: repeat(4, 1fr); }
+    }
+    @media (max-width: 374px) {
+      .category-grid { grid-template-columns: repeat(3, 1fr); }
+    }
+    /* Hide scrollbar */
+    ::-webkit-scrollbar { display: none; }
+  </style>
+</head>
+<body>
+  <!-- Offline Page -->
+  <div class="offline-page" id="offlinePage">
+    <div class="offline-icon">📡</div>
+    <h2 class="offline-title">当前处于离线状态</h2>
+    <p class="offline-text">请检查网络连接后重试。<br>已缓存的数据仍可正常查看。</p>
+    <button class="btn-primary" onclick="location.reload()">重试连接</button>
+  </div>
+
+  <!-- Toast -->
+  <div class="toast" id="toast"></div>
+
+  <!-- Undo Toast -->
+  <div class="undo-toast" id="undoToast" style="display: none;">
+    <span>记录已删除</span>
+    <button class="undo-btn" id="undoBtn">撤销</button>
+  </div>
+
+  <!-- App Container -->
+  <div id="app">
+    <!-- Home View -->
+    <div class="view active" id="homeView">
+      <div class="header">
+        <h1>轻记账</h1>
+        <button class="header-btn" onclick="showSettings()">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        </button>
+      </div>
+
+      <!-- Budget Section -->
+      <div class="card over-budget" id="budgetCard" style="display: none;">
+        <div class="card-header">
+          <span class="card-title">💰 预算状态</span>
+          <span class="card-badge badge-danger" id="budgetBadge">已超预算</span>
+        </div>
+        <div class="budget-section" id="dailyBudgetSection">
+          <div class="budget-label">
+            <span>今日消费</span>
+            <span id="dailyBudgetText">¥0 / ¥0</span>
+          </div>
+          <div class="budget-bar">
+            <div class="budget-fill danger" id="dailyBudgetFill" style="width: 100%"></div>
+          </div>
+        </div>
+        <div class="budget-section" id="monthlyBudgetSection" style="margin-top: 12px;">
+          <div class="budget-label">
+            <span>本月消费</span>
+            <span id="monthlyBudgetText">¥0 / ¥0</span>
+          </div>
+          <div class="budget-bar">
+            <div class="budget-fill danger" id="monthlyBudgetFill" style="width: 100%"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Today Overview -->
+      <div class="card" id="todayCard">
+        <div class="card-header">
+          <span class="card-title">📅 今日概览</span>
+          <span class="card-badge" id="todayBadge"></span>
+        </div>
+        <div class="stats-grid">
+          <div class="stat-item">
+            <div class="stat-value expense" id="todayExpense">¥0</div>
+            <div class="stat-label">支出</div>
+          </div>
+          <div class="stat-item">
+            <div class="stat-value income" id="todayIncome">¥0</div>
+            <div class="stat-label">收入</div>
+          </div>
+        </div>
+        <div class="chart-container" id="todayChartContainer" style="height: 140px; display: none;">
+          <canvas id="todayChart"></canvas>
+        </div>
+      </div>
+
+      <!-- Month Overview -->
+      <div class="card" id="monthCard">
+        <div class="card-header">
+          <span class="card-title">📆 本月概览</span>
+        </div>
+        <div class="stats-grid">
+          <div class="stat-item">
+            <div class="stat-value expense" id="monthExpense">¥0</div>
+            <div class="stat-label">本月支出</div>
+          </div>
+          <div class="stat-item">
+            <div class="stat-value income" id="monthIncome">¥0</div>
+            <div class="stat-label">本月收入</div>
+          </div>
+          <div class="stat-item">
+            <div class="stat-value" id="monthAvg" style="color: var(--primary);">¥0</div>
+            <div class="stat-label">日均支出</div>
+          </div>
+          <div class="stat-item">
+            <div class="stat-value" id="monthCount" style="color: var(--text);">0</div>
+            <div class="stat-label">记录条数</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Trend Chart -->
+      <div class="card" id="trendCard">
+        <div class="card-header">
+          <span class="card-title">📈 近30天趋势</span>
+        </div>
+        <div class="chart-tabs">
+          <button class="chart-tab active" onclick="setTrendType('expense')">支出</button>
+          <button class="chart-tab" onclick="setTrendType('income')">收入</button>
+        </div>
+        <div class="chart-container">
+          <canvas id="trendChart"></canvas>
+        </div>
+      </div>
+
+      <!-- Filter Bar -->
+      <div class="filter-bar" id="filterBar">
+        <div class="filter-chip active" data-filter="all" onclick="setFilter('all')">全部</div>
+        <div class="filter-chip" data-filter="expense" onclick="setFilter('expense')">支出</div>
+        <div class="filter-chip" data-filter="income" onclick="setFilter('income')">收入</div>
+      </div>
+
+      <!-- Recent Records -->
+      <div id="recentSection">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+          <span style="font-size: 15px; font-weight: 600;">最近记录</span>
+          <button onclick="showHistory()" style="border: none; background: none; color: var(--primary); font-size: 13px; cursor: pointer;">查看全部 →</button>
+        </div>
+        <div id="recentList"></div>
+      </div>
+
+      <!-- Empty State -->
+      <div class="empty-state" id="emptyState" style="display: none;">
+        <div class="empty-icon">📝</div>
+        <h3 class="empty-title">开始记账吧</h3>
+        <p class="empty-text">点击下方 + 按钮添加您的第一笔记录<br>或使用拍照识别快速记账</p>
+      </div>
+
+      <!-- Privacy Notice -->
+      <div class="privacy-notice">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+        🔒 所有数据仅存储于本机，不上传任何服务器
+      </div>
+    </div>
+
+    <!-- History View -->
+    <div class="view" id="historyView">
+      <div class="header">
+        <button class="header-btn" onclick="showHome()">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+        </button>
+        <h1>历史记录</h1>
+        <div style="width: 40px;"></div>
+      </div>
+
+      <div class="filter-bar" id="historyFilterBar">
+        <div class="filter-chip active" data-filter="all" onclick="setHistoryFilter('all')">全部</div>
+        <div class="filter-chip" data-filter="expense" onclick="setHistoryFilter('expense')">支出</div>
+        <div class="filter-chip" data-filter="income" onclick="setHistoryFilter('income')">收入</div>
+      </div>
+
+      <div id="historyList"></div>
+      <div id="loadMoreBtn" style="text-align: center; padding: 20px; display: none;">
+        <button class="btn-secondary" onclick="loadMore()" style="width: auto; padding: 12px 32px;">加载更多</button>
+      </div>
+    </div>
+
+    <!-- Settings View -->
+    <div class="view" id="settingsView">
+      <div class="header">
+        <button class="header-btn" onclick="showHome()">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+        </button>
+        <h1>设置</h1>
+        <div style="width: 40px;"></div>
+      </div>
+
+      <ul class="settings-list">
+        <li class="settings-item" onclick="showBudgetSettings()">
+          <span class="icon">💰</span>
+          <span class="text">预算设置</span>
+          <span class="arrow">›</span>
+        </li>
+        <li class="settings-item" onclick="showCategorySettings()">
+          <span class="icon">📂</span>
+          <span class="text">分类管理</span>
+          <span class="arrow">›</span>
+        </li>
+        <li class="settings-item" onclick="exportData()">
+          <span class="icon">📤</span>
+          <span class="text">导出数据</span>
+          <span class="arrow">›</span>
+        </li>
+        <li class="settings-item" onclick="importData()">
+          <span class="icon">📥</span>
+          <span class="text">导入数据</span>
+          <span class="arrow">›</span>
+        </li>
+      </ul>
+
+      <div class="card" style="margin-top: 24px;">
+        <div class="card-title" style="margin-bottom: 12px;">关于</div>
+        <div style="font-size: 13px; color: var(--text-secondary); line-height: 1.8;">
+          <p><strong>轻记账</strong> v1.0.0</p>
+          <p>简洁、安全的本地记账应用</p>
+          <p style="margin-top: 12px;">• 数据仅存储在本地设备</p>
+          <p>• 支持拍照识别账单</p>
+          <p>• 实时预算超支提醒</p>
+        </div>
+      </div>
+
+      <div class="privacy-notice" style="margin-top: 24px;">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+        🔒 所有数据仅存储于本机，不上传任何服务器
+      </div>
+    </div>
+
+    <!-- Add/Edit Modal -->
+    <div class="modal-overlay" id="recordModal">
+      <div class="modal">
+        <div class="modal-header">
+          <h2 class="modal-title" id="modalTitle">添加记录</h2>
+          <button class="modal-close" onclick="closeRecordModal()">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+          </button>
+        </div>
+
+        <form id="recordForm" onsubmit="saveRecord(event)">
+          <input type="hidden" id="recordId">
+
+          <div class="type-selector">
+            <button type="button" class="type-btn expense active" id="typeExpense" onclick="setRecordType('expense')">支出</button>
+            <button type="button" class="type-btn income" id="typeIncome" onclick="setRecordType('income')">收入</button>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label">金额</label>
+            <input type="number" class="form-input" id="recordAmount" placeholder="0.00" step="0.01" min="0.01" required>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label">分类</label>
+            <div class="category-grid" id="categoryGrid"></div>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label">日期</label>
+              <input type="date" class="form-input" id="recordDate" required>
+            </div>
+            <div class="form-group">
+              <label class="form-label">时间</label>
+              <input type="time" class="form-input" id="recordTime" required>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label">备注</label>
+            <input type="text" class="form-input" id="recordNote" placeholder="选填">
+          </div>
+
+          <div class="ocr-section">
+            <button type="button" class="ocr-btn" onclick="showOCR()">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+              拍照/相册识别
+            </button>
+          </div>
+
+          <button type="submit" class="btn-primary" id="saveBtn">保存</button>
+
+          <div id="deleteBtnContainer" style="display: none; margin-top: 12px;">
+            <button type="button" class="btn-danger" onclick="confirmDelete()">删除记录</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- OCR Modal -->
+    <div class="modal-overlay" id="ocrModal">
+      <div class="modal">
+        <div class="modal-header">
+          <h2 class="modal-title">账单识别</h2>
+          <button class="modal-close" onclick="closeOCRModal()">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+          </button>
+        </div>
+
+        <div id="ocrUpload">
+          <button type="button" class="ocr-btn" onclick="takePhoto()" style="margin-bottom: 12px;">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+            拍照
+          </button>
+          <button type="button" class="btn-secondary" onclick="pickImage()">
+            从相册选择
+          </button>
+        </div>
+
+        <div id="ocrProcessing" style="display: none;">
+          <div class="progress-container">
+            <p class="progress-text" id="ocrStatus">正在加载识别引擎...</p>
+            <div class="progress-bar">
+              <div class="progress-fill" id="ocrProgress" style="width: 0%"></div>
+            </div>
+          </div>
+        </div>
+
+        <div id="ocrResult" style="display: none;">
+          <div id="ocrPreviewContainer" style="margin-bottom: 16px;">
+            <img id="ocrPreview" class="ocr-preview" style="max-height: 200px;">
+          </div>
+          <div class="form-group">
+            <label class="form-label">识别结果</label>
+            <div style="background: var(--bg); padding: 16px; border-radius: var(--radius-xs); font-size: 14px;">
+              <p id="ocrAmount" style="margin-bottom: 8px;"></p>
+              <p id="ocrMerchant" style="margin-bottom: 8px;"></p>
+              <p id="ocrDate" style="color: var(--text-secondary);"></p>
+            </div>
+          </div>
+          <div class="btn-group">
+            <button type="button" class="btn-secondary" onclick="showManualInput()">手动填写</button>
+            <button type="button" class="btn-primary" onclick="applyOCRResult()">应用</button>
+          </div>
+        </div>
+
+        <input type="file" id="imageInput" accept="image/*" capture="environment" style="display: none;">
+      </div>
+    </div>
+
+    <!-- Budget Settings Modal -->
+    <div class="modal-overlay" id="budgetModal">
+      <div class="modal">
+        <div class="modal-header">
+          <h2 class="modal-title">预算设置</h2>
+          <button class="modal-close" onclick="closeBudgetModal()">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+          </button>
+        </div>
+
+        <form onsubmit="saveBudget(event)">
+          <div class="form-group">
+            <label class="form-label">每日消费限额</label>
+            <input type="number" class="form-input" id="dailyBudget" placeholder="留空表示不限制" step="0.01" min="0">
+          </div>
+          <div class="form-group">
+            <label class="form-label">每月消费限额</label>
+            <input type="number" class="form-input" id="monthlyBudget" placeholder="留空表示不限制" step="0.01" min="0">
+          </div>
+          <button type="submit" class="btn-primary">保存</button>
+        </form>
+      </div>
+    </div>
+
+    <!-- Category Modal -->
+    <div class="modal-overlay" id="categoryModal">
+      <div class="modal">
+        <div class="modal-header">
+          <h2 class="modal-title">分类管理</h2>
+          <button class="modal-close" onclick="closeCategoryModal()">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+          </button>
+        </div>
+
+        <div class="category-grid" id="categoryManageGrid" style="margin-bottom: 16px;"></div>
+
+        <div style="border-top: 1px solid var(--border); padding-top: 16px;">
+          <div class="form-group" style="margin-bottom: 12px;">
+            <input type="text" class="form-input" id="newCategoryName" placeholder="新分类名称">
+          </div>
+          <button type="button" class="btn-primary" onclick="addCategory()">添加分类</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Confirm Delete Modal -->
+    <div class="modal-overlay" id="confirmModal">
+      <div class="modal">
+        <div class="confirm-dialog">
+          <div class="confirm-icon">⚠️</div>
+          <h2 class="modal-title">确认删除</h2>
+          <p class="confirm-text" id="confirmText">确定要删除这条记录吗？</p>
+          <div class="btn-group">
+            <button class="btn-secondary" onclick="closeConfirmModal()">取消</button>
+            <button class="btn-danger" id="confirmDeleteBtn">删除</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Over Budget Modal -->
+    <div class="modal-overlay" id="overBudgetModal">
+      <div class="modal">
+        <div class="confirm-dialog">
+          <div class="confirm-icon">🚨</div>
+          <h2 class="modal-title" id="overBudgetTitle">超出预算提醒</h2>
+          <p class="confirm-text" id="overBudgetText"></p>
+          <button class="btn-primary" onclick="closeOverBudgetModal()">我知道了</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Import Modal -->
+    <div class="modal-overlay" id="importModal">
+      <div class="modal">
+        <div class="modal-header">
+          <h2 class="modal-title">导入数据</h2>
+          <button class="modal-close" onclick="closeImportModal()">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+          </button>
+        </div>
+        <p style="font-size: 14px; color: var(--text-secondary); margin-bottom: 16px;">
+          选择之前导出的 CSV 文件导入。重复的记录会自动跳过。
+        </p>
+        <button type="button" class="btn-primary" onclick="pickCSVFile()">选择 CSV 文件</button>
+        <input type="file" id="csvInput" accept=".csv" style="display: none;">
+      </div>
+    </div>
+
+    <!-- Onboarding Modal -->
+    <div class="modal-overlay active" id="onboardingModal">
+      <div class="modal" style="max-height: 85vh; overflow-y: auto;">
+        <div class="onboarding">
+          <div class="onboarding-icon">💰</div>
+          <h2 class="onboarding-title">欢迎使用轻记账</h2>
+          <p class="onboarding-text">简洁、安全的本地记账应用<br>所有数据仅存储在您的设备上</p>
+
+          <div class="onboarding-steps">
+            <div class="onboarding-step">
+              <div class="step-num">1</div>
+              <div class="step-content">
+                <h3>快速添加记录</h3>
+                <p>点击底部 + 按钮添加收支记录</p>
+              </div>
+            </div>
+            <div class="onboarding-step">
+              <div class="step-num">2</div>
+              <div class="step-content">
+                <h3>拍照识别账单</h3>
+                <p>拍照即可自动识别金额和商户</p>
+              </div>
+            </div>
+            <div class="onboarding-step">
+              <div class="step-num">3</div>
+              <div class="step-content">
+                <h3>设置预算提醒</h3>
+                <p>防止超支，及时掌控财务</p>
+              </div>
+            </div>
+          </div>
+
+          <button class="btn-primary" onclick="closeOnboarding()">开始使用</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Bottom Navigation -->
+    <nav class="bottom-nav">
+      <button class="nav-item active" data-nav="home" onclick="showHome()">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9,22 9,12 15,12 15,22"/></svg>
+        <span>首页</span>
+      </button>
+      <button class="nav-item" data-nav="history" onclick="showHistory()">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12,6 12,12 16,14"/></svg>
+        <span>记录</span>
+      </button>
+      <button class="nav-item" data-nav="settings" onclick="showSettings()">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        <span>设置</span>
+      </button>
+    </nav>
+
+    <!-- FAB -->
+    <button class="fab" onclick="showAddRecord()">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+    </button>
+  </div>
+
+  <!-- External Libraries -->
+  <script src="https://cdn.jsdelivr.net/npm/dexie@3.2.4/dist/dexie.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.0.4/dist/tesseract.min.js"></script>
+
+  <script>
+    // ============ Database Setup ============
+    const db = new Dexie('LightLedgerDB');
+    db.version(1).stores({
+      records: '++id, type, category, date, amount, isOverBudget',
+      categories: '++id, name, isBuiltin',
+      settings: 'key'
+    });
+
+    // Default categories
+    const defaultCategories = [
+      { name: '餐饮', icon: '🍜', isBuiltin: true },
+      { name: '交通', icon: '🚗', isBuiltin: true },
+      { name: '购物', icon: '🛒', isBuiltin: true },
+      { name: '娱乐', icon: '🎮', isBuiltin: true },
+      { name: '居住', icon: '🏠', isBuiltin: true },
+      { name: '其他', icon: '📦', isBuiltin: true },
+      { name: '工资', icon: '💰', isBuiltin: true },
+      { name: '理财', icon: '📈', isBuiltin: true }
+    ];
+
+    // ============ State ============
+    let state = {
+      currentView: 'home',
+      currentFilter: 'all',
+      historyPage: 0,
+      historyFilter: 'all',
+      trendType: 'expense',
+      recordType: 'expense',
+      selectedCategory: null,
+      editingRecord: null,
+      categories: [],
+      budget: { daily: null, monthly: null },
+      deletedRecord: null,
+      undoTimeout: null,
+      trendChart: null,
+      todayChart: null
+    };
+
+    // ============ Initialize ============
+    async function init() {
+      // Check if first time
+      const isFirstTime = await db.settings.get('firstTime');
+      if (!isFirstTime) {
+        await db.settings.put({ key: 'firstTime', value: false });
+        await initDefaultData();
+        document.getElementById('onboardingModal').classList.add('active');
+      } else {
+        document.getElementById('onboardingModal').classList.remove('active');
+      }
+
+      // Load categories
+      state.categories = await db.categories.toArray();
+      if (state.categories.length === 0) {
+        await db.categories.bulkAdd(defaultCategories);
+        state.categories = defaultCategories;
+      }
+
+      // Load budget
+      const savedBudget = await db.settings.get('budget');
+      if (savedBudget) {
+        state.budget = savedBudget.value;
+      }
+
+      // Render
+      renderCategoryGrid();
+      updateDashboard();
+      setupOfflineDetection();
+    }
+
+    async function initDefaultData() {
+      // Add sample categories
+      await db.categories.bulkAdd(defaultCategories);
+      // Set default budget
+      await db.settings.put({ key: 'budget', value: { daily: null, monthly: 3000 } });
+      state.budget = { daily: null, monthly: 3000 };
+    }
+
+    // ============ Offline Detection ============
+    function setupOfflineDetection() {
+      const offlinePage = document.getElementById('offlinePage');
+      
+      window.addEventListener('online', () => {
+        offlinePage.classList.remove('show');
+      });
+
+      window.addEventListener('offline', () => {
+        offlinePage.classList.add('show');
+      });
+
+      if (!navigator.onLine) {
+        offlinePage.classList.add('show');
+      }
+    }
+
+    // ============ Navigation ============
+    function showView(viewId) {
+      document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+      document.getElementById(viewId).classList.add('active');
+      
+      document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+      const navMap = { homeView: 'home', historyView: 'history', settingsView: 'settings' };
+      document.querySelector(`[data-nav="${navMap[viewId]}"]`)?.classList.add('active');
+      
+      state.currentView = viewId.replace('View', '');
+    }
+
+    function showHome() {
+      showView('homeView');
+      updateDashboard();
+    }
+
+    function showHistory() {
+      showView('historyView');
+      state.historyPage = 0;
+      renderHistoryList();
+    }
+
+    function showSettings() {
+      showView('settingsView');
+    }
+
+    // ============ Dashboard ============
+    async function updateDashboard() {
+      const today = new Date();
+      const todayStr = today.toISOString().split('T')[0];
+      const monthStart = today.toISOString().slice(0, 7) + '-01';
+
+      // Get today's data
+      const todayRecords = await db.records.where('date').startsWith(todayStr).toArray();
+      const todayExpense = todayRecords.filter(r => r.type === 'expense').reduce((sum, r) => sum + r.amount, 0);
+      const todayIncome = todayRecords.filter(r => r.type === 'income').reduce((sum, r) => sum + r.amount, 0);
+
+      // Get month's data
+      const monthRecords = await db.records.where('date').startsWith(monthStart).toArray();
+      const monthExpense = monthRecords.filter(r => r.type === 'expense').reduce((sum, r) => sum + r.amount, 0);
+      const monthIncome = monthRecords.filter(r => r.type === 'income').reduce((sum, r) => sum + r.amount, 0);
+      const dayOfMonth = today.getDate();
+      const monthAvg = dayOfMonth > 0 ? monthExpense / dayOfMonth : 0;
+
+      // Update UI
+      document.getElementById('todayExpense').textContent = `¥${todayExpense.toFixed(2)}`;
+      document.getElementById('todayIncome').textContent = `¥${todayIncome.toFixed(2)}`;
+      document.getElementById('monthExpense').textContent = `¥${monthExpense.toFixed(2)}`;
+      document.getElementById('monthIncome').textContent = `¥${monthIncome.toFixed(2)}`;
+      document.getElementById('monthAvg').textContent = `¥${monthAvg.toFixed(2)}`;
+      document.getElementById('monthCount').textContent = monthRecords.length;
+
+      // Update badge
+      const todayBadge = document.getElementById('todayBadge');
+      if (todayExpense > 0 || todayIncome > 0) {
+        const net = todayIncome - todayExpense;
+        todayBadge.textContent = net >= 0 ? `结余 +¥${net.toFixed(2)}` : `超支 ¥${Math.abs(net).toFixed(2)}`;
+        todayBadge.className = `card-badge ${net >= 0 ? 'badge-income' : 'badge-expense'}`;
+      } else {
+        todayBadge.textContent = '';
+      }
+
+      // Update budget card
+      updateBudgetCard(todayExpense, monthExpense);
+
+      // Update trend chart
+      await updateTrendChart();
+
+      // Render recent records
+      await renderRecentRecords();
+    }
+
+    function updateBudgetCard(dailyExpense, monthlyExpense) {
+      const budgetCard = document.getElementById('budgetCard');
+      const { daily, monthly } = state.budget;
+
+      // Check if any budget is set
+      if (!daily && !monthly) {
+        budgetCard.style.display = 'none';
+        return;
+      }
+
+      budgetCard.style.display = 'block';
+
+      // Daily budget
+      const dailySection = document.getElementById('dailyBudgetSection');
+      const dailyFill = document.getElementById('dailyBudgetFill');
+      const dailyText = document.getElementById('dailyBudgetText');
+
+      if (daily) {
+        dailySection.style.display = 'block';
+        const percentage = Math.min((dailyExpense / daily) * 100, 100);
+        dailyFill.style.width = `${percentage}%`;
+        dailyFill.className = `budget-fill ${getBudgetClass(percentage)}`;
+        dailyText.textContent = `¥${dailyExpense.toFixed(2)} / ¥${daily.toFixed(2)}`;
+      } else {
+        dailySection.style.display = 'none';
+      }
+
+      // Monthly budget
+      const monthlySection = document.getElementById('monthlyBudgetSection');
+      const monthlyFill = document.getElementById('monthlyBudgetFill');
+      const monthlyText = document.getElementById('monthlyBudgetText');
+
+      if (monthly) {
+        monthlySection.style.display = 'block';
+        const percentage = Math.min((monthlyExpense / monthly) * 100, 100);
+        monthlyFill.style.width = `${percentage}%`;
+        monthlyFill.className = `budget-fill ${getBudgetClass(percentage)}`;
+        monthlyText.textContent = `¥${monthlyExpense.toFixed(2)} / ¥${monthly.toFixed(2)}`;
+      } else {
+        monthlySection.style.display = 'none';
+      }
+
+      // Check if over budget
+      const isOverBudget = (daily && dailyExpense > daily) || (monthly && monthlyExpense > monthly);
+      if (isOverBudget) {
+        budgetCard.classList.add('over-budget');
+        document.getElementById('budgetBadge').textContent = '已超预算';
+        document.getElementById('budgetBadge').className = 'card-badge badge-danger';
+      } else {
+        budgetCard.classList.remove('over-budget');
+        document.getElementById('budgetBadge').textContent = '预算内';
+        document.getElementById('budgetBadge').className = 'card-badge badge-income';
+      }
+    }
+
+    function getBudgetClass(percentage) {
+      if (percentage >= 100) return 'danger';
+      if (percentage >= 80) return 'warning';
+      return 'safe';
+    }
+
+    // ============ Trend Chart ============
+    async function updateTrendChart() {
+      const canvas = document.getElementById('trendChart');
+      if (!canvas) return;
+
+      if (state.trendChart) {
+        state.trendChart.destroy();
+      }
+
+      const today = new Date();
+      const labels = [];
+      const data = [];
+
+      for (let i = 29; i >= 0; i--) {
+        const date = new Date(today);
+        date.setDate(date.getDate() - i);
+        const dateStr = date.toISOString().split('T')[0];
+        labels.push(`${date.getMonth() + 1}/${date.getDate()}`);
+
+        const records = await db.records
+          .where('date').startsWith(dateStr)
+          .and(r => r.type === state.trendType)
+          .toArray();
+        
+        const total = records.reduce((sum, r) => sum + r.amount, 0);
+        data.push(total);
+      }
+
+      state.trendChart = new Chart(canvas, {
+        type: 'bar',
+        data: {
+          labels,
+          datasets: [{
+            data,
+            backgroundColor: state.trendType === 'expense' ? 
+              'rgba(239, 68, 68, 0.7)' : 'rgba(16, 185, 129, 0.7)',
+            borderRadius: 4,
+            barThickness: 8
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            x: {
+              grid: { display: false },
+              ticks: { 
+                maxRotation: 0, 
+                autoSkip: true, 
+                maxTicksLimit: 7,
+                font: { size: 10 }
+              }
+            },
+            y: {
+              beginAtZero: true,
+              grid: { color: 'rgba(0,0,0,0.05)' },
+              ticks: { font: { size: 10 } }
+            }
+          }
+        }
+      });
+    }
+
+    function setTrendType(type) {
+      state.trendType = type;
+      document.querySelectorAll('.chart-tab').forEach(tab => {
+        tab.classList.toggle('active', tab.textContent === (type === 'expense' ? '支出' : '收入'));
+      });
+      updateTrendChart();
+    }
+
+    // ============ Records ============
+    async function renderRecentRecords() {
+      const container = document.getElementById('recentList');
+      const emptyState = document.getElementById('emptyState');
+      const recentSection = document.getElementById('recentSection');
+
+      let records = await db.records.orderBy('date').reverse().limit(10).toArray();
+
+      // Apply filter
+      if (state.currentFilter !== 'all') {
+        records = records.filter(r => r.type === state.currentFilter);
+      }
+
+      if (records.length === 0) {
+        container.innerHTML = '';
+        emptyState.style.display = 'block';
+        recentSection.style.display = 'none';
+        return;
+      }
+
+      emptyState.style.display = 'none';
+      recentSection.style.display = 'block';
+
+      container.innerHTML = records.map(record => createRecordItem(record)).join('');
+    }
+
+    async function renderHistoryList() {
+      const container = document.getElementById('historyList');
+      const loadMoreBtn = document.getElementById('loadMoreBtn');
+
+      let records = await db.records.orderBy('date').reverse().toArray();
+
+      // Apply filter
+      if (state.historyFilter !== 'all') {
+        records = records.filter(r => r.type === state.historyFilter);
+      }
+
+      // Paginate
+      const pageSize = 20;
+      const start = state.historyPage * pageSize;
+      const pageRecords = records.slice(start, start + pageSize);
+
+      if (state.historyPage === 0) {
+        container.innerHTML = pageRecords.map(record => createRecordItem(record)).join('');
+      } else {
+        container.innerHTML += pageRecords.map(record => createRecordItem(record)).join('');
+      }
+
+      loadMoreBtn.style.display = records.length > start + pageSize ? 'block' : 'none';
+    }
+
+    function createRecordItem(record) {
+      const category = state.categories.find(c => c.name === record.category) || { icon: '📦', name: record.category };
+      const date = new Date(record.date);
+      const dateStr = `${date.getMonth() + 1}月${date.getDate()}日 ${date.getHours().toString().padStart(2, '0')}:${date.getMinutes().toString().padStart(2, '0')}`;
+      const amountPrefix = record.type === 'income' ? '+' : '-';
+
+      return `
+        <div class="record-item" onclick="editRecord(${record.id})" data-id="${record.id}">
+          <div class="record-icon">${category.icon}</div>
+          <div class="record-info">
+            <div class="record-category">${record.category}</div>
+            <div class="record-note">${record.note || '无备注'}</div>
+            <div class="record-date">${dateStr}</div>
+          </div>
+          <div>
+            <div class="record-amount ${record.type}">${amountPrefix}¥${record.amount.toFixed(2)}</div>
+            ${record.isOverBudget ? '<span class="badge-danger" style="font-size: 10px; padding: 2px 6px; border-radius: 4px;">超预算</span>' : ''}
+          </div>
+          <div class="record-swipe" onclick="event.stopPropagation(); confirmDeleteRecord(${record.id})">删除</div>
+        </div>
+      `;
+    }
+
+    function loadMore() {
+      state.historyPage++;
+      renderHistoryList();
+    }
+
+    function setFilter(filter) {
+      state.currentFilter = filter;
+      document.querySelectorAll('#filterBar .filter-chip').forEach(chip => {
+        chip.classList.toggle('active', chip.dataset.filter === filter);
+      });
+      renderRecentRecords();
+    }
+
+    function setHistoryFilter(filter) {
+      state.historyFilter = filter;
+      state.historyPage = 0;
+      document.querySelectorAll('#historyFilterBar .filter-chip').forEach(chip => {
+        chip.classList.toggle('active', chip.dataset.filter === filter);
+      });
+      renderHistoryList();
+    }
+
+    // ============ Category Grid ============
+    function renderCategoryGrid() {
+      const grid = document.getElementById('categoryGrid');
+      const expenseCategories = state.categories.filter(c => 
+        ['餐饮', '交通', '购物', '娱乐', '居住', '其他'].includes(c.name)
+      );
+
+      grid.innerHTML = expenseCategories.map(cat => `
+        <button type="button" class="category-btn ${state.selectedCategory === cat.name ? 'active' : ''}" 
+                onclick="selectCategory('${cat.name}')">
+          <span class="icon">${cat.icon}</span>
+          <span class="name">${cat.name}</span>
+        </button>
+      `).join('');
+
+      if (!state.selectedCategory && expenseCategories.length > 0) {
+        selectCategory(expenseCategories[0].name);
+      }
+    }
+
+    function selectCategory(name) {
+      state.selectedCategory = name;
+      document.querySelectorAll('#categoryGrid .category-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.querySelector('.name').textContent === name);
+      });
+    }
+
+    // ============ Add/Edit Record ============
+    function showAddRecord() {
+      state.editingRecord = null;
+      state.recordType = 'expense';
+      state.selectedCategory = null;
+      
+      document.getElementById('modalTitle').textContent = '添加记录';
+      document.getElementById('recordForm').reset();
+      document.getElementById('recordId').value = '';
+      document.getElementById('deleteBtnContainer').style.display = 'none';
+      
+      const today = new Date();
+      document.getElementById('recordDate').value = today.toISOString().split('T')[0];
+      document.getElementById('recordTime').value = `${today.getHours().toString().padStart(2, '0')}:${today.getMinutes().toString().padStart(2, '0')}`;
+
+      setRecordType('expense');
+      renderCategoryGrid();
+      
+      document.getElementById('recordModal').classList.add('active');
+    }
+
+    async function editRecord(id) {
+      const record = await db.records.get(id);
+      if (!record) return;
+
+      state.editingRecord = record;
+      state.recordType = record.type;
+      state.selectedCategory = record.category;
+
+      document.getElementById('modalTitle').textContent = '编辑记录';
+      document.getElementById('recordId').value = record.id;
+      document.getElementById('recordAmount').value = record.amount;
+      document.getElementById('recordNote').value = record.note || '';
+      
+      const dateTime = new Date(record.date);
+      document.getElementById('recordDate').value = dateTime.toISOString().split('T')[0];
+      document.getElementById('recordTime').value = `${dateTime.getHours().toString().padStart(2, '0')}:${dateTime.getMinutes().toString().padStart(2, '0')}`;
+      
+      document.getElementById('deleteBtnContainer').style.display = 'block';
+
+      setRecordType(record.type);
+      renderCategoryGrid();
+      
+      document.getElementById('recordModal').classList.add('active');
+    }
+
+    function setRecordType(type) {
+      state.recordType = type;
+      document.getElementById('typeExpense').classList.toggle('active', type === 'expense');
+      document.getElementById('typeIncome').classList.toggle('active', type === 'income');
+      
+      // Update category grid
+      const grid = document.getElementById('categoryGrid');
+      const incomeCategories = state.categories.filter(c => 
+        ['工资', '理财', '其他'].includes(c.name)
+      );
+      const expenseCategories = state.categories.filter(c => 
+        ['餐饮', '交通', '购物', '娱乐', '居住', '其他'].includes(c.name)
+      );
+      
+      const categories = type === 'income' ? incomeCategories : expenseCategories;
+      grid.innerHTML = categories.map(cat => `
+        <button type="button" class="category-btn ${state.selectedCategory === cat.name ? 'active' : ''}" 
+                onclick="selectCategory('${cat.name}')">
+          <span class="icon">${cat.icon}</span>
+          <span class="name">${cat.name}</span>
+        </button>
+      `).join('');
+
+      if (!state.selectedCategory || !categories.find(c => c.name === state.selectedCategory)) {
+        selectCategory(categories[0]?.name || '其他');
+      }
+    }
+
+    function closeRecordModal() {
+      document.getElementById('recordModal').classList.remove('active');
+    }
+
+    async function saveRecord(event) {
+      event.preventDefault();
+
+      const amount = parseFloat(document.getElementById('recordAmount').value);
+      const date = document.getElementById('recordDate').value;
+      const time = document.getElementById('recordTime').value;
+      const note = document.getElementById('recordNote').value;
+      const category = state.selectedCategory;
+
+      if (!amount || amount <= 0) {
+        showToast('请输入有效金额', 'error');
+        return;
+      }
+
+      if (!category) {
+        showToast('请选择分类', 'error');
+        return;
+      }
+
+      const dateTime = new Date(`${date}T${time}`);
+      const isEditing = !!document.getElementById('recordId').value;
+      const recordId = parseInt(document.getElementById('recordId').value) || null;
+
+      // Check budget
+      let isOverBudget = false;
+      if (state.recordType === 'expense') {
+        const todayStr = date.split('T')[0];
+        const monthStr = date.slice(0, 7);
+        
+        const todayRecords = await db.records
+          .where('date').startsWith(todayStr)
+          .and(r => r.type === 'expense' && r.id !== recordId)
+          .toArray();
+        const todayTotal = todayRecords.reduce((sum, r) => sum + r.amount, 0) + amount;
+
+        const monthRecords = await db.records
+          .where('date').startsWith(monthStr)
+          .and(r => r.type === 'expense' && r.id !== recordId)
+          .toArray();
+        const monthTotal = monthRecords.reduce((sum, r) => sum + r.amount, 0) + amount;
+
+        if (state.budget.daily && todayTotal > state.budget.daily) {
+          isOverBudget = true;
+          const overAmount = todayTotal - state.budget.daily;
+          showOverBudgetModal('daily', overAmount);
+        } else if (state.budget.monthly && monthTotal > state.budget.monthly) {
+          isOverBudget = true;
+          const overAmount = monthTotal - state.budget.monthly;
+          showOverBudgetModal('monthly', overAmount);
+        }
+      }
+
+      const record = {
+        amount,
+        type: state.recordType,
+        category,
+        date: dateTime.toISOString(),
+        note,
+        isOverBudget
+      };
+
+      if (isEditing) {
+        await db.records.update(recordId, record);
+        showToast('记录已更新', 'success');
+      } else {
+        await db.records.add(record);
+        showToast('记录已保存', 'success');
+      }
+
+      closeRecordModal();
+      updateDashboard();
+    }
+
+    // ============ Delete Record ============
+    function confirmDeleteRecord(id) {
+      state.deletingRecordId = id;
+      document.getElementById('confirmText').textContent = '确定要删除这条记录吗？';
+      document.getElementById('confirmDeleteBtn').onclick = deleteRecord;
+      document.getElementById('confirmModal').classList.add('active');
+    }
+
+    function confirmDelete() {
+      const id = parseInt(document.getElementById('recordId').value);
+      confirmDeleteRecord(id);
+      closeRecordModal();
+    }
+
+    async function deleteRecord() {
+      const id = state.deletingRecordId;
+      const record = await db.records.get(id);
+      
+      if (record) {
+        // Store for undo
+        state.deletedRecord = record;
+        await db.records.delete(id);
+        
+        // Show undo toast
+        showUndoToast();
+        
+        // Update UI
+        updateDashboard();
+      }
+      
+      closeConfirmModal();
+    }
+
+    async function undoDelete() {
+      if (state.deletedRecord) {
+        const { id, ...record } = state.deletedRecord;
+        await db.records.add(record);
+        state.deletedRecord = null;
+        hideUndoToast();
+        updateDashboard();
+        showToast('已恢复记录', 'success');
+      }
+    }
+
+    function showUndoToast() {
+      const toast = document.getElementById('undoToast');
+      toast.style.display = 'flex';
+      
+      clearTimeout(state.undoTimeout);
+      state.undoTimeout = setTimeout(() => {
+        hideUndoToast();
+        state.deletedRecord = null;
+      }, 5000);
+    }
+
+    function hideUndoToast() {
+      document.getElementById('undoToast').style.display = 'none';
+      clearTimeout(state.undoTimeout);
+    }
+
+    function closeConfirmModal() {
+      document.getElementById('confirmModal').classList.remove('active');
+    }
+
+    // ============ Budget Modal ============
+    function showBudgetSettings() {
+      document.getElementById('dailyBudget').value = state.budget.daily || '';
+      document.getElementById('monthlyBudget').value = state.budget.monthly || '';
+      document.getElementById('budgetModal').classList.add('active');
+    }
+
+    async function saveBudget(event) {
+      event.preventDefault();
+      
+      const daily = document.getElementById('dailyBudget').value;
+      const monthly = document.getElementById('monthlyBudget').value;
+
+      state.budget = {
+        daily: daily ? parseFloat(daily) : null,
+        monthly: monthly ? parseFloat(monthly) : null
+      };
+
+      await db.settings.put({ key: 'budget', value: state.budget });
+      
+      closeBudgetModal();
+      updateDashboard();
+      showToast('预算已保存', 'success');
+    }
+
+    function closeBudgetModal() {
+      document.getElementById('budgetModal').classList.remove('active');
+    }
+
+    // ============ Over Budget Modal ============
+    function showOverBudgetModal(type, amount) {
+      const title = type === 'daily' ? '超出每日预算' : '超出每月预算';
+      const text = `您已超出${type === 'daily' ? '今日' : '本月'}预算 ¥${amount.toFixed(2)}`;
+      
+      document.getElementById('overBudgetTitle').textContent = title;
+      document.getElementById('overBudgetText').textContent = text;
+      document.getElementById('overBudgetModal').classList.add('active');
+    }
+
+    function closeOverBudgetModal() {
+      document.getElementById('overBudgetModal').classList.remove('active');
+    }
+
+    // ============ Category Modal ============
+    function showCategorySettings() {
+      renderCategoryManageGrid();
+      document.getElementById('categoryModal').classList.add('active');
+    }
+
+    function renderCategoryManageGrid() {
+      const grid = document.getElementById('categoryManageGrid');
+      grid.innerHTML = state.categories.map(cat => `
+        <div style="display: flex; align-items: center; padding: 12px; background: var(--bg); border-radius: var(--radius-xs); justify-content: space-between;">
+          <div style="display: flex; align-items: center; gap: 8px;">
+            <span style="font-size: 20px;">${cat.icon}</span>
+            <span>${cat.name}</span>
+          </div>
+          ${cat.isBuiltin ? '<span style="font-size: 11px; color: var(--text-muted);">内置</span>' : 
+            `<button onclick="deleteCategory(${cat.id})" style="border: none; background: none; color: var(--expense); cursor: pointer;">删除</button>`}
+        </div>
+      `).join('');
+    }
+
+    async function addCategory() {
+      const name = document.getElementById('newCategoryName').value.trim();
+      if (!name) {
+        showToast('请输入分类名称', 'error');
+        return;
+      }
+
+      if (state.categories.find(c => c.name === name)) {
+        showToast('分类已存在', 'error');
+        return;
+      }
+
+      const icons = ['📱', '🎁', '💄', '👔', '📚', '💊', '🎁', '☕', '🎫', '🐱', '🐶'];
+      const icon = icons[Math.floor(Math.random() * icons.length)];
+
+      await db.categories.add({ name, icon, isBuiltin: false });
+      state.categories = await db.categories.toArray();
+      
+      document.getElementById('newCategoryName').value = '';
+      renderCategoryManageGrid();
+      renderCategoryGrid();
+      showToast('分类已添加', 'success');
+    }
+
+    async function deleteCategory(id) {
+      const category = await db.categories.get(id);
+      if (!category || category.isBuiltin) return;
+
+      await db.categories.delete(id);
+      state.categories = await db.categories.toArray();
+      
+      renderCategoryManageGrid();
+      showToast('分类已删除', 'success');
+    }
+
+    function closeCategoryModal() {
+      document.getElementById('categoryModal').classList.remove('active');
+    }
+
+    // ============ OCR ============
+    let tesseractWorker = null;
+    let ocrTimeout = null;
+
+    function showOCR() {
+      document.getElementById('ocrUpload').style.display = 'block';
+      document.getElementById('ocrProcessing').style.display = 'none';
+      document.getElementById('ocrResult').style.display = 'none';
+      document.getElementById('ocrModal').classList.add('active');
+    }
+
+    function closeOCRModal() {
+      document.getElementById('ocrModal').classList.remove('active');
+      if (tesseractWorker) {
+        tesseractWorker.terminate();
+        tesseractWorker = null;
+      }
+      clearTimeout(ocrTimeout);
+    }
+
+    function takePhoto() {
+      document.getElementById('imageInput').capture = 'environment';
+      document.getElementById('imageInput').click();
+    }
+
+    function pickImage() {
+      document.getElementById('imageInput').removeAttribute('capture');
+      document.getElementById('imageInput').click();
+    }
+
+    document.getElementById('imageInput').addEventListener('change', async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+
+      // Show preview
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        document.getElementById('ocrPreview').src = e.target.result;
+        document.getElementById('ocrPreviewContainer').style.display = 'block';
+      };
+      reader.readAsDataURL(file);
+
+      // Start OCR
+      await processOCR(file);
+    });
+
+    async function processOCR(file) {
+      document.getElementById('ocrUpload').style.display = 'none';
+      document.getElementById('ocrProcessing').style.display = 'block';
+      document.getElementById('ocrResult').style.display = 'none';
+
+      const statusEl = document.getElementById('ocrStatus');
+      const progressEl = document.getElementById('ocrProgress');
+
+      // Timeout warning
+      ocrTimeout = setTimeout(() => {
+        statusEl.textContent = '正在准备离线语言包，可先手动记账...';
+      }, 15000);
+
+      try {
+        const worker = await Tesseract.createWorker('eng+chi_sim', 1, {
+          logger: (m) => {
+            if (m.status === 'recognizing text') {
+              progressEl.style.width = `${Math.round(m.progress * 100)}%`;
+              statusEl.textContent = `正在识别... ${Math.round(m.progress * 100)}%`;
+            } else {
+              statusEl.textContent = m.status;
+            }
+          }
+        });
+
+        clearTimeout(ocrTimeout);
+        tesseractWorker = worker;
+
+        const { data: { text } } = await worker.recognize(file);
+        
+        progressEl.style.width = '100%';
+        statusEl.textContent = '识别完成';
+
+        // Parse result
+        const result = parseOCRText(text);
+        showOCRResult(result);
+
+        await worker.terminate();
+        tesseractWorker = null;
+
+      } catch (error) {
+        clearTimeout(ocrTimeout);
+        console.error('OCR Error:', error);
+        showToast('识别失败，请手动输入', 'error');
+        closeOCRModal();
+      }
+    }
+
+    function parseOCRText(text) {
+      const result = {
+        amount: null,
+        merchant: null,
+        date: null
+      };
+
+      // Extract amount - patterns: ¥123.45, 123.45元, 123.45
+      const amountPatterns = [
+        /[¥￥]?\s*(\d+\.?\d{0,2})/g,
+        /(\d+\.?\d{0,2})\s*[元圆]/g
+      ];
+
+      let amounts = [];
+      for (const pattern of amountPatterns) {
+        let match;
+        while ((match = pattern.exec(text)) !== null) {
+          const num = parseFloat(match[1]);
+          if (num > 0 && num < 1000000) {
+            amounts.push(num);
+          }
+        }
+      }
+
+      // Take the largest reasonable amount as the transaction amount
+      if (amounts.length > 0) {
+        amounts.sort((a, b) => b - a);
+        result.amount = amounts[0];
+      }
+
+      // Extract date
+      const datePatterns = [
+        /(\d{4})[年\-\/](\d{1,2})[月\-\/](\d{1,2})/,
+        /(\d{2})[月\-\/](\d{1,2})/,
+        /(\d{4})(\d{2})(\d{2})/
+      ];
+
+      for (const pattern of datePatterns) {
+        const match = text.match(pattern);
+        if (match) {
+          if (match[1].length === 4) {
+            result.date = `${match[1]}-${match[2].padStart(2, '0')}-${match[3].padStart(2, '0')}`;
+          } else if (match[1].length === 2) {
+            const year = new Date().getFullYear();
+            result.date = `${year}-${match[1].padStart(2, '0')}-${match[2].padStart(2, '0')}`;
+          } else if (match[0].length === 8) {
+            result.date = `${match[1]}-${match[2]}-${match[3]}`;
+          }
+          break;
+        }
+      }
+
+      // Extract merchant (first line or "商户" pattern)
+      const lines = text.split('\n').filter(l => l.trim());
+      if (lines.length > 0) {
+        result.merchant = lines[0].substring(0, 30);
+      }
+
+      return result;
+    }
+
+    function showOCRResult(result) {
+      document.getElementById('ocrProcessing').style.display = 'none';
+      document.getElementById('ocrResult').style.display = 'block';
+
+      const amountEl = document.getElementById('ocrAmount');
+      const merchantEl = document.getElementById('ocrMerchant');
+      const dateEl = document.getElementById('ocrDate');
+
+      if (result.amount) {
+        amountEl.innerHTML = `<strong>金额：</strong>¥${result.amount.toFixed(2)}`;
+        document.getElementById('recordAmount').value = result.amount;
+      } else {
+        amountEl.innerHTML = '<span style="color: var(--expense);">未识别到金额，请手动输入</span>';
+      }
+
+      if (result.merchant) {
+        merchantEl.innerHTML = `<strong>商户：</strong>${result.merchant}`;
+        document.getElementById('recordNote').value = result.merchant;
+      } else {
+        merchantEl.innerHTML = '';
+      }
+
+      if (result.date) {
+        dateEl.innerHTML = `<strong>日期：</strong>${result.date}`;
+        document.getElementById('recordDate').value = result.date;
+      } else {
+        const today = new Date().toISOString().split('T')[0];
+        document.getElementById('recordDate').value = today;
+        dateEl.innerHTML = '';
+      }
+
+      // Store result for apply
+      state.ocrResult = result;
+    }
+
+    function applyOCRResult() {
+      if (!state.ocrResult?.amount) {
+        showToast('请先填写金额', 'error');
+        return;
+      }
+      closeOCRModal();
+      closeRecordModal();
+      showToast('已应用识别结果，请确认', 'success');
+      // Reopen modal with filled data
+      setTimeout(() => showAddRecord(), 300);
+    }
+
+    function showManualInput() {
+      closeOCRModal();
+      showAddRecord();
+    }
+
+    // ============ Import/Export ============
+    function exportData() {
+      db.records.toArray().then(async (records) => {
+        if (records.length === 0) {
+          showToast('没有数据可导出', 'error');
+          return;
+        }
+
+        // Add header
+        const headers = ['ID', '金额', '类型', '分类', '日期', '备注', '超预算'];
+        const rows = records.map(r => [
+          r.id,
+          r.amount,
+          r.type,
+          r.category,
+          r.date,
+          r.note || '',
+          r.isOverBudget ? '是' : '否'
+        ]);
+
+        const csv = [headers, ...rows].map(row => 
+          row.map(cell => `"${String(cell).replace(/"/g, '""')}"`).join(',')
+        ).join('\n');
+
+        // Download
+        const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `轻记账_${new Date().toISOString().split('T')[0]}.csv`;
+        a.click();
+        URL.revokeObjectURL(url);
+
+        showToast('数据已导出', 'success');
+      });
+    }
+
+    function importData() {
+      document.getElementById('importModal').classList.add('active');
+    }
+
+    function closeImportModal() {
+      document.getElementById('importModal').classList.remove('active');
+    }
+
+    function pickCSVFile() {
+      document.getElementById('csvInput').click();
+    }
+
+    document.getElementById('csvInput').addEventListener('change', async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = async (e) => {
+        const text = e.target.result;
+        const lines = text.split('\n').filter(l => l.trim());
+        
+        if (lines.length < 2) {
+          showToast('CSV 文件格式错误', 'error');
+          return;
+        }
+
+        // Parse CSV
+        const records = [];
+        for (let i = 1; i < lines.length; i++) {
+          const cols = parseCSVLine(lines[i]);
+          if (cols.length >= 5) {
+            const amount = parseFloat(cols[1]);
+            const type = cols[2] === '收入' ? 'income' : 'expense';
+            
+            if (!isNaN(amount) && amount > 0) {
+              records.push({
+                amount,
+                type,
+                category: cols[3] || '其他',
+                date: cols[4] ? new Date(cols[4]).toISOString() : new Date().toISOString(),
+                note: cols[5] || '',
+                isOverBudget: cols[6] === '是'
+              });
+            }
+          }
+        }
+
+        if (records.length === 0) {
+          showToast('未找到有效记录', 'error');
+          return;
+        }
+
+        // Get existing IDs to avoid duplicates
+        const existingRecords = await db.records.toArray();
+        const existingIds = new Set(existingRecords.map(r => r.id));
+
+        // Import non-duplicate records
+        let imported = 0;
+        for (const record of records) {
+          if (!existingIds.has(record.id)) {
+            await db.records.add(record);
+            imported++;
+          }
+        }
+
+        closeImportModal();
+        updateDashboard();
+        showToast(`成功导入 ${imported} 条记录`, 'success');
+      };
+
+      reader.readAsText(file);
+    });
+
+    function parseCSVLine(line) {
+      const result = [];
+      let current = '';
+      let inQuotes = false;
+
+      for (let i = 0; i < line.length; i++) {
+        const char = line[i];
+        
+        if (char === '"') {
+          if (inQuotes && line[i + 1] === '"') {
+            current += '"';
+            i++;
+          } else {
+            inQuotes = !inQuotes;
+          }
+        } else if (char === ',' && !inQuotes) {
+          result.push(current.trim());
+          current = '';
+        } else {
+          current += char;
+        }
+      }
+      
+      result.push(current.trim());
+      return result;
+    }
+
+    // ============ Toast ============
+    function showToast(message, type = 'info') {
+      const toast = document.getElementById('toast');
+      toast.textContent = message;
+      toast.className = `toast ${type} show`;
+      
+      setTimeout(() => {
+        toast.classList.remove('show');
+      }, 2500);
+    }
+
+    // ============ Onboarding ============
+    function closeOnboarding() {
+      document.getElementById('onboardingModal').classList.remove('active');
+    }
+
+    // ============ Utility ============
+    function generateUUID() {
+      return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function(c) {
+        const r = Math.random() * 16 | 0;
+        const v = c === 'x' ? r : (r & 0x3 | 0x8);
+        return v.toString(16);
+      });
+    }
+
+    // ============ Service Worker Registration ============
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', async () => {
+        try {
+          const registration = await navigator.serviceWorker.register('sw.js');
+          console.log('SW registered:', registration.scope);
+        } catch (error) {
+          console.log('SW registration failed:', error);
+        }
+      });
+    }
+
+    // ============ PWA Icons ============
+    async function generateIcons() {
+      // Generate app icon using canvas
+      const canvas = document.createElement('canvas');
+      canvas.width = 192;
+      canvas.height = 192;
+      const ctx = canvas.getContext('2d');
+
+      // Background
+      ctx.fillStyle = '#4F46E5';
+      ctx.beginPath();
+      ctx.roundRect(0, 0, 192, 192, 32);
+      ctx.fill();
+
+      // Dollar sign
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = 'bold 100px system-ui';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('¥', 96, 96);
+
+      // Convert to blob
+      const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+      const iconUrl = URL.createObjectURL(blob);
+
+      // Set icons
+      document.getElementById('apple-touch-icon').href = iconUrl;
+      document.querySelector('link[rel="icon"]').href = iconUrl;
+
+      // Update manifest icons
+      updateManifestIcons(iconUrl);
+    }
+
+    function updateManifestIcons(iconUrl) {
+      // Manifest is now loaded from external file, just update apple-touch-icon
+      document.getElementById('apple-touch-icon').href = iconUrl;
+      document.querySelector('link[rel="icon"]').href = iconUrl;
+    }
+
+    // ============ Init ============
+    document.addEventListener('DOMContentLoaded', () => {
+      generateIcons();
+      init();
+    });
+
+    // Undo button handler
+    document.getElementById('undoBtn').addEventListener('click', undoDelete);
+  </script>
+</body>
+</html>
